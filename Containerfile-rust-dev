@@ -12,7 +12,7 @@ ENV PATH="${HOME}/.cargo/bin:${HOME}/.local/bin:${PATH}"
 
 RUN chgrp root /opt/app-root/src/insights-runtime-extractor && \
     chmod g+w /opt/app-root/src/insights-runtime-extractor && \
-    dnf install -y gcc make rust-toolset rustfmt sudo && \
+    dnf install -y gcc make rust-toolset rustfmt clippy sudo && \
     dnf clean all
 
 RUN find $HOME/. -type d -exec chmod 777 {} \; && \
