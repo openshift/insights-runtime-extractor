@@ -8,7 +8,7 @@ mod process;
 use log::{debug, error, info, trace, warn};
 use nix::sched::{setns, CloneFlags};
 use nix::sys::wait::{waitpid, WaitStatus};
-use nix::unistd::{fork, ForkResult};
+use nix::unistd::{chown, fork, ForkResult, Uid};
 use process::ContainerProcess;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -77,11 +77,24 @@ pub fn scan_container(config: &Config, out: &String, container: &Container) {
         // create a directory to store this process' fingerprints
         // that is put it under a directory from the executing process so that concurrent
         // execution are stored in separate directories.
-        let container_output = format!("{}/{}", out, &process.pid);
-        file::create_dir(&container_output).expect(&format!(
+        let container_output = format!("{}/{}", out, &container_id);
+        file::create_dir(&container_output, file::CONTAINER_DIR_MODE).expect(&format!(
             "Can not create output directory for container {}",
             &container.id
         ));
+        // Hand ownership to the target UID so the child can write after seteuid
+        if let Err(err) = chown(
+            container_output.as_str(),
+            Some(Uid::from_raw(*process.uid)),
+            None,
+        ) {
+            error!(
+                "Can not chown output directory for container {}: {}",
+                &container.id, err
+            );
+            let _ = fs::remove_dir_all(&container_output);
+            return;
+        }
 
         let mut container_info = HashMap::new();
         container_info.insert(String::from("pod-name"), container.pod_name.clone());
