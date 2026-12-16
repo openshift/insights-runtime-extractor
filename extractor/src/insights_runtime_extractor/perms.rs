@@ -33,8 +33,7 @@ pub fn check_no_privileged_perms() -> Result<(), ScannerError> {
     debug!("🔏  Checking permissions");
 
     for cap_set in [CapSet::Effective, CapSet::Permitted, CapSet::Inheritable, CapSet::Ambient] {
-        let caps = caps::read(None, cap_set)
-            .map_err(|e| ScannerError::Caps(e))?;
+        let caps = caps::read(None, cap_set).map_err(ScannerError::Caps)?;
         if !caps.is_empty() {
             return Err(ScannerError::Caps(CapsError::from(
                 "All capability sets must be empty after privilege drop",
@@ -52,26 +51,21 @@ pub fn drop_privileges(uid: u32, gid: u32) -> Result<(), ScannerError> {
 
     // Order matters: groups/gid before uid — once uid is non-zero we lose
     // the capability to change groups.
-    setgroups(&[gid]).map_err(|e| ScannerError::Errno(e))?;
-    setresgid(gid, gid, gid).map_err(|e| ScannerError::Errno(e))?;
+    setgroups(&[gid]).map_err(ScannerError::Errno)?;
+    setresgid(gid, gid, gid).map_err(ScannerError::Errno)?;
     // Clear Bounding set before setresuid — requires CAP_SETPCAP in Effective.
-    caps::clear(None, caps::CapSet::Bounding)
-        .map_err(|e| ScannerError::Caps(e))?;
-    setresuid(uid, uid, uid).map_err(|e| ScannerError::Errno(e))?;
+    caps::clear(None, caps::CapSet::Bounding).map_err(ScannerError::Caps)?;
+    setresuid(uid, uid, uid).map_err(ScannerError::Errno)?;
 
     // For non-zero uid, the kernel clears Permitted/Effective automatically.
     // For uid 0 (root workloads), setresuid is a no-op and caps survive.
     // Clear all cap sets explicitly so it works regardless of target uid.
-    caps::clear(None, caps::CapSet::Permitted)
-        .map_err(|e| ScannerError::Caps(e))?;
-    caps::clear(None, caps::CapSet::Effective)
-        .map_err(|e| ScannerError::Caps(e))?;
-    caps::clear(None, caps::CapSet::Inheritable)
-        .map_err(|e| ScannerError::Caps(e))?;
-    caps::clear(None, caps::CapSet::Ambient)
-        .map_err(|e| ScannerError::Caps(e))?;
+    caps::clear(None, caps::CapSet::Permitted).map_err(ScannerError::Caps)?;
+    caps::clear(None, caps::CapSet::Effective).map_err(ScannerError::Caps)?;
+    caps::clear(None, caps::CapSet::Inheritable).map_err(ScannerError::Caps)?;
+    caps::clear(None, caps::CapSet::Ambient).map_err(ScannerError::Caps)?;
 
-    nix::sys::prctl::set_no_new_privs().map_err(|e| ScannerError::Errno(e))?;
+    nix::sys::prctl::set_no_new_privs().map_err(ScannerError::Errno)?;
 
     Ok(())
 }
